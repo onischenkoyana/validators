@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Валідатор українських номерів</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; line-height: 1.6; background: #f8f9fa; color: #222; }
+        .card { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        label { display: block; font-weight: 600; margin-bottom: 6px; }
+        input { width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+        button { margin-top: 10px; padding: 10px 16px; background: #0a6cff; color: #fff; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; }
+        button:hover { background: #0052cc; }
+        .result { margin-top: 12px; padding: 12px; border-radius: 6px; font-size: 15px; display: none; }
+        .ok { background: #e6f4ea; color: #137333; border-left: 4px solid #137333; }
+        .error { background: #fce8e6; color: #c5221f; border-left: 4px solid #c5221f; }
+        .info { margin-top: 4px; font-size: 14px; color: #555; }
+        h1 { font-size: 22px; margin-bottom: 4px; }
+        .subtitle { font-size: 14px; color: #666; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+<h1>Валідатор українських номерів</h1>
+<p class="subtitle">Перевірка контрольної суми та структури. Не є підтвердженням реєстрації в державному реєстрі.</p>
+
+<!-- 1. ІПН (РНОКПП) -->
+<div class="card">
+    <label for="ipn">ІПН / РНОКПП (10 цифр)</label>
+    <input type="text" id="ipn" inputmode="numeric" maxlength="10" placeholder="Наприклад: 3456789012">
+    <button onclick="checkIpn()">Перевірити ІПН</button>
+    <div id="ipnResult" class="result"></div>
+</div>
+
+<!-- 2. ЄДРПОУ -->
+<div class="card">
+    <label for="edrpou">ЄДРПОУ (8 цифр)</label>
+    <input type="text" id="edrpou" inputmode="numeric" maxlength="8" placeholder="Наприклад: 04903012">
+    <button onclick="checkEdrpou()">Перевірити ЄДРПОУ</button>
+    <div id="edrpouResult" class="result"></div>
+</div>
+
+<!-- 3. IBAN -->
+<div class="card">
+    <label for="iban">IBAN (починається з UA, 29 символів)</label>
+    <input type="text" id="iban" maxlength="29" placeholder="Наприклад: UA213223130000026007233566001">
+    <button onclick="checkIban()">Перевірити IBAN</button>
+    <div id="ibanResult" class="result"></div>
+</div>
+
+<!-- 4. Банківська карта -->
+<div class="card">
+    <label for="card">Номер банківської картки</label>
+    <input type="text" id="card" inputmode="numeric" maxlength="19" placeholder="Наприклад: 4532421174341278">
+    <button onclick="checkCard()">Перевірити картку</button>
+    <div id="cardResult" class="result"></div>
+</div>
+
+<script>
+    // ---------- Утиліти ----------
+    function showResult(elId, ok, title, details = '') {
+        const el = document.getElementById(elId);
+        el.style.display = 'block';
+        el.className = 'result ' + (ok ? 'ok' : 'error');
+        el.innerHTML = `<strong>${title}</strong>` + (details ? `<div class="info">${details}</div>` : '');
+    }
+
+    function onlyDigits(str) {
+        return str.replace(/\D/g, '');
+    }
+
+    // ---------- 1. ІПН / РНОКПП ----------
+    function checkIpn() {
+        const raw = document.getElementById('ipn').value;
+        const num = onlyDigits(raw);
+        if (num.length !== 10) {
+            showResult('ipnResult', false, 'Помилка: ІПН має містити рівно 10 цифр.');
+            return;
+        }
+
+        const digits = num.split('').map(Number);
+
+        // Контрольна сума
+        const weights = [-1, 5, 7, 9, 4, 6, 10, 5, 7];
+        let sum = 0;
+        for (let i = 0; i < 9; i++) sum += digits[i] * weights[i];
+        const control = (sum % 11) % 10;
+
+        if (control !== digits[9]) {
+            showResult('ipnResult', false, 'Невірна контрольна сума.', `Очікувана остання цифра: ${control}, введена: ${digits[9]}`);
+            return;
+        }
+
+        // Дата народження (перші 5 цифр: днів від 01.01.1900)
+        const daysSince1900 = parseInt(num.substring(0, 5), 10);
+        const baseDate = new Date(1900, 0, 1);
+        baseDate.setDate(baseDate.getDate() + daysSince1900);
+        const birthDate = baseDate.toLocaleDateString('uk-UA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+
+        // Стать (9-та цифра)
+        const gender = (digits[8] % 2 === 0) ? 'Жіноча' : 'Чоловіча';
+
+        showResult('ipnResult', true, 'ІПН коректний за контрольною сумою.', `Дата народження: ${birthDate} • Стать: ${gender}`);
+    }
+
+    // ---------- 2. ЄДРПОУ ----------
+    function checkEdrpou() {
+        const raw = document.getElementById('edrpou').value;
+        const num = onlyDigits(raw);
+        if (num.length !== 8) {
+            showResult('edrpouResult', false, 'Помилка: ЄДРПОУ має містити рівно 8 цифр.');
+            return;
+        }
+
+        const digits = num.split('').map(Number);
+        const value = parseInt(num, 10);
+        let weights;
+
+        if (value < 30000000 || value > 60000000) {
+            weights = [1, 2, 3, 4, 5, 6, 7];
+        } else {
+            weights = [7, 1, 2, 3, 4, 5, 6];
+        }
+
+        let sum = 0;
+        for (let i = 0; i < 7; i++) sum += digits[i] * weights[i];
+        let control = sum % 11;
+
+        if (control === 10) {
+            if (value >= 30000000 && value <= 60000000) {
+                weights = [9, 3, 4, 5, 6, 7, 8];
+            } else {
+                weights = [3, 4, 5, 6, 7, 8, 9];
+            }
+            sum = 0;
+            for (let i = 0; i < 7; i++) sum += digits[i] * weights[i];
+            control = sum % 11;
+            if (control === 10) control = 0;
+        }
+
+        if (control !== digits[7]) {
+            showResult('edrpouResult', false, 'Невірна контрольна сума.', `Очікувана остання цифра: ${control}, введена: ${digits[7]}`);
+            return;
+        }
+
+        showResult('edrpouResult', true, 'ЄДРПОУ коректний за контрольною сумою.');
+    }
+
+    // ---------- 3. IBAN ----------
+    function checkIban() {
+        let raw = document.getElementById('iban').value.replace(/\s/g, '').toUpperCase();
+        if (raw.length !== 29 || !raw.startsWith('UA')) {
+            showResult('ibanResult', false, 'Помилка: український IBAN має починатися з UA і містити 29 символів.');
+            return;
+        }
+
+        // Перестановка: переносимо перші 4 символи в кінець
+        const rearranged = raw.substring(4) + raw.substring(0, 4);
+
+        // Перетворення літер на числа (A=10 ... Z=35)
+        let numeric = '';
+        for (const ch of rearranged) {
+            if (/[A-Z]/.test(ch)) {
+                numeric += (ch.charCodeAt(0) - 55).toString();
+            } else {
+                numeric += ch;
+            }
+        }
+
+        // Перевірка mod 97 (для великих чисел — частинами)
+        let remainder = 0;
+        for (let i = 0; i < numeric.length; i += 7) {
+            const chunk = remainder.toString() + numeric.substring(i, i + 7);
+            remainder = parseInt(chunk, 10) % 97;
+        }
+
+        if (remainder !== 1) {
+            showResult('ibanResult', false, 'Невірний контрольний розряд IBAN.');
+            return;
+        }
+
+        const controlChars = raw.substring(2, 4);
+        if (controlChars === '00' || controlChars === '01' || controlChars === '99') {
+            showResult('ibanResult', false, 'Контрольний розряд 00, 01 або 99 вважається недійсним для СЕП НБУ.');
+            return;
+        }
+
+        showResult('ibanResult', true, 'IBAN коректний за контрольною сумою.');
+    }
+
+    // ---------- 4. Банківська карта ----------
+    function checkCard() {
+        const raw = document.getElementById('card').value;
+        const num = onlyDigits(raw);
+        if (num.length < 13 || num.length > 19) {
+            showResult('cardResult', false, 'Помилка: номер картки має містити від 13 до 19 цифр.');
+            return;
+        }
+
+        // Алгоритм Луна
+        let sum = 0;
+        let double = false;
+        for (let i = num.length - 1; i >= 0; i--) {
+            let digit = parseInt(num[i], 10);
+            if (double) {
+                digit *= 2;
+                if (digit > 9) digit -= 9;
+            }
+            sum += digit;
+            double = !double;
+        }
+
+        if (sum % 10 !== 0) {
+            showResult('cardResult', false, 'Невірна контрольна сума (алгоритм Луна).');
+            return;
+        }
+
+        // Визначення платіжної системи за BIN
+        let system = 'Невідома';
+        if (num.startsWith('4')) system = 'Visa';
+        else if (/^5[1-5]/.test(num)) system = 'Mastercard';
+        else if (/^9/.test(num)) system = 'Простір';
+        else if (/^3[47]/.test(num)) system = 'American Express';
+
+        showResult('cardResult', true, 'Номер картки коректний за алгоритмом Луна.', `Платіжна система: ${system}`);
+    }
+</script>
+
+</body>
+</html>
